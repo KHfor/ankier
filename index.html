@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<title>文章暗記ゲーム</title>
+<title>暗記er</title>
 <style>
 :root{--bg:#f3f1ec;--panel:#fffdf8;--ink:#1f2a37;--sub:#6b7280;--line:#d9d4c7;--ok:#1f7a4d;--ng:#c0392b;--acc:#2b4c7e;--accfg:#fff;
 box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}
@@ -40,7 +40,7 @@ details summary{cursor:pointer;font-weight:bold}
 </head>
 <body>
 <main>
-<h1>文章暗記ゲーム</h1>
+<h1>暗記er</h1>
 
 <section id="menuView"><div class="panel"><b>フォルダまたは文章を選んでください</b><div id="crumb" class="small" style="margin-top:6px"></div><div id="list"></div></div></section>
 <section id="gameView" hidden>
@@ -75,6 +75,37 @@ details summary{cursor:pointer;font-weight:bold}
 
 </section>
 
+<details class="panel" id="editor">
+  <summary>文章の追加・編集・削除</summary>
+  <label for="eDir">フォルダ（任意。階層は / で区切る　例: 英語/名言）</label>
+  <input type="text" id="eDir">
+  <label for="eTitle">タイトル</label>
+  <input type="text" id="eTitle">
+  <label for="eBody">本文（単語はスペース区切り。{注釈}、_ 、「」や [ ] も使えます）</label>
+  <textarea id="eBody" placeholder="例: To be{存在する} or not to be, that is the question."></textarea>
+  <label for="eNote">全体の注釈（任意）</label>
+  <textarea id="eNote"></textarea>
+  <div class="row" style="margin-top:10px">
+    <button id="save">保存（新規／上書き）</button>
+    <button class="sub" id="new">新規にする</button>
+    <button class="sub" id="del">削除</button>
+  </div>
+  <p class="small" id="eMsg" aria-live="polite"></p>
+  <p class="small">一覧の各文章の「編集」を押すと、内容がここに読み込まれます。フォルダ名を変えると文章が移動します。</p>
+  <hr style="border:0;border-top:1px solid var(--line);margin:16px 0">
+  <label for="dData">全データ（passages.txt と同じ形式）</label>
+  <textarea id="dData" style="min-height:120px"></textarea>
+  <div class="row" style="margin-top:8px"><button class="sub" id="exp">書き出し</button><button class="sub" id="imp">読み込み（全体を置き換え）</button><button class="sub" id="reset">この端末の保存を消す</button></div>
+  <hr style="border:0;border-top:1px solid var(--line);margin:16px 0">
+  <b>GitHub同期（任意・どの端末でも同じ内容にする）</b>
+  <p class="small">設定すると、保存のたびにGitHubの文章ファイルを直接更新し、全端末で共通になります。GitHubの Settings → Developer settings → Fine-grained tokens で、このリポジトリだけを対象に「Contents: Read and write」を付けたトークンを作って入力してください。トークンはこの端末のブラウザにだけ保存されます。未設定の場合は、この端末のブラウザにだけ保存されます。</p>
+  <label for="gOwner">GitHubのユーザー名</label><input type="text" id="gOwner" autocomplete="off">
+  <label for="gRepo">リポジトリ名</label><input type="text" id="gRepo" autocomplete="off">
+  <label for="gPath">ファイルの場所</label><input type="text" id="gPath" autocomplete="off">
+  <label for="gBranch">ブランチ</label><input type="text" id="gBranch" autocomplete="off">
+  <label for="gToken">トークン</label><input type="password" id="gToken" autocomplete="off">
+  <div class="row" style="margin-top:8px"><button id="gSave">接続する</button><button class="sub" id="gOff">接続を解除</button></div>
+</details>
 </main>
 
 <script>
@@ -87,14 +118,15 @@ function parse0(body){return body.split(/\s+/).filter(Boolean).map(t=>{const m=t
 let curPath=[];
 const sameP=(a,b)=>b.every((x,i)=>a[i]===x);
 function fillSel(){const l=$("list");l.innerHTML="";
+ while(curPath.length&&!items.some(it=>it.dirs.length>=curPath.length&&sameP(it.dirs,curPath)))curPath=curPath.slice(0,-1);
  $("crumb").textContent=curPath.length?"📁 "+curPath.join(" / "):"";
- const add=(label,cls,fn)=>{const r=document.createElement("div");r.className="row";r.style.marginTop="8px";const b=document.createElement("button");if(cls)b.className=cls;b.textContent=label;b.style.flex="1 1 200px";b.style.textAlign="left";b.onclick=fn;r.appendChild(b);l.appendChild(r)};
+ const add=(label,cls,fn)=>{const r=document.createElement("div");r.className="row";r.style.marginTop="8px";const b=document.createElement("button");if(cls)b.className=cls;b.textContent=label;b.style.flex="1 1 200px";b.style.textAlign="left";b.onclick=fn;r.appendChild(b);l.appendChild(r);return r};
  if(curPath.length)add("← 上のフォルダへ","sub",()=>{curPath=curPath.slice(0,-1);fillSel()});
  const seen=new Set();
  items.forEach(it=>{if(it.dirs.length>curPath.length&&sameP(it.dirs,curPath)){const d=it.dirs[curPath.length];if(!seen.has(d)){seen.add(d);add("📁 "+d,"sub",()=>{curPath=curPath.concat(d);fillSel()})}}});
- items.forEach((it,i)=>{if(it.dirs.length===curPath.length&&sameP(it.dirs,curPath))add("📝 "+(it.title||"無題"),"",()=>{cur=i;showGame()})})}
-function showGame(){$("menuView").hidden=true;$("gameView").hidden=false;$("gtitle").textContent=items[cur].dirs.concat(items[cur].title||"無題").join(" / ");words=parse(items[cur].body);fillRange();updMode();start()}
-function showMenu(){$("gameView").hidden=true;$("menuView").hidden=false}
+ items.forEach((it,i)=>{if(it.dirs.length===curPath.length&&sameP(it.dirs,curPath)){const r=add("📝 "+(it.title||"無題"),"",()=>{cur=i;showGame()});const e=document.createElement("button");e.className="sub";e.textContent="編集";e.onclick=()=>{loadEditor(i);const d=$("editor");d.open=true;d.scrollIntoView()};r.appendChild(e)}})}
+function showGame(){$("menuView").hidden=true;$("editor").hidden=true;$("gameView").hidden=false;$("gtitle").textContent=items[cur].dirs.concat(items[cur].title||"無題").join(" / ");words=parse(items[cur].body);fillRange();updMode();start()}
+function showMenu(){$("gameView").hidden=true;$("menuView").hidden=false;$("editor").hidden=false}
 let tg=[],pos=[],qMiss=false;
 function fillRange(){[$("r1"),$("r2")].forEach(s=>{s.innerHTML="";words.forEach((x,i)=>{const o=document.createElement("option");o.value=i;o.textContent=(i+1)+". "+x.w;s.appendChild(o)})});$("r1").value=0;$("r2").value=words.length-1}
 function updMode(){const m=$("mode").value;$("rangeBox").hidden=m!=="range";$("rp").hidden=m!=="rand"}
@@ -144,9 +176,43 @@ function parseTxt(t){const out=[];let c=null;
   const s=l.trim();if(!c||!s)return;
   if(s.startsWith("※"))c.note.push(s.replace(/^※\s*/,""));else c.body.push(s)});
  return out.map(x=>{const p=x.title.split(/\s*[\/／]\s*/).filter(Boolean);return{title:p.pop()||"無題",dirs:p,body:x.body.join(" "),note:x.note.join("\n")}}).filter(x=>x.body)}
-items=[];
-fetch(SOURCE,{cache:"no-store"}).then(r=>{if(!r.ok)throw 0;return r.text()}).then(t=>{items=parseTxt(t);if(!items.length)throw 0;fillSel();showMenu()})
- .catch(()=>{$("list").textContent="文章ファイル（"+SOURCE+"）を読み込めませんでした。"});
+items=[];let ghSha=null;
+const setStat=t=>{$("eMsg").textContent=t};
+const cfgGet=()=>{try{return JSON.parse(localStorage.getItem("memo_gh")||"null")}catch(e){return null}};
+const b64e=t=>{let s="";new TextEncoder().encode(t).forEach(c=>s+=String.fromCharCode(c));return btoa(s)};
+const b64d=b=>new TextDecoder().decode(Uint8Array.from(atob(b.replace(/\s/g,"")),c=>c.charCodeAt(0)));
+const ghUrl=c=>"https://api.github.com/repos/"+c.owner+"/"+c.repo+"/contents/"+c.path.split("/").map(encodeURIComponent).join("/");
+const ghHead=c=>({Authorization:"Bearer "+c.token,Accept:"application/vnd.github+json"});
+async function ghGet(c){const r=await fetch(ghUrl(c)+"?ref="+encodeURIComponent(c.branch||"main")+"&t="+Date.now(),{headers:ghHead(c)});if(!r.ok)throw new Error("GitHubから読み込めません ("+r.status+")。設定を確認してください");const j=await r.json();ghSha=j.sha;return b64d(j.content)}
+async function ghPut(c,t){const r=await fetch(ghUrl(c),{method:"PUT",headers:Object.assign({"Content-Type":"application/json"},ghHead(c)),body:JSON.stringify({message:"update passages",content:b64e(t),sha:ghSha||undefined,branch:c.branch||"main"})});if(!r.ok)throw new Error("GitHubに保存できません ("+r.status+")。読み込み直してからやり直してください");const j=await r.json();ghSha=j.content.sha}
+function serialize(){return items.map(it=>"# "+it.dirs.concat(it.title).join("/")+"\n"+it.body+(it.note?"\n"+it.note.split("\n").map(l=>"※ "+l).join("\n"):"")).join("\n\n")+"\n"}
+async function persist(){const t=serialize(),c=cfgGet();setStat("保存中…");
+ try{if(c){await ghPut(c,t);setStat("GitHubに保存しました（サイトへの反映は数分かかることがあります）")}
+  else{try{localStorage.setItem("memo_txt",t);setStat("この端末に保存しました")}catch(e){setStat("保存できませんでした。「全データ」を書き出して控えてください")}}}
+ catch(e){setStat(e.message)}}
+async function init(){const c=cfgGet();let t=null;
+ try{if(c){t=await ghGet(c);setStat("GitHubから読み込みました")}else{const x=localStorage.getItem("memo_txt");if(x!==null)t=x}}catch(e){setStat(e.message)}
+ if(t===null){try{const r=await fetch(SOURCE,{cache:"no-store"});if(!r.ok)throw 0;t=await r.text()}catch(e){t=""}}
+ items=parseTxt(t);curPath=[];fillSel();showMenu();
+ if(!items.length)$("crumb").textContent="文章がありません。下の「文章の追加・編集・削除」から追加できます。"}
+function fillCfg(){const c=cfgGet()||{};$("gOwner").value=c.owner||"";$("gRepo").value=c.repo||"";$("gPath").value=c.path||SOURCE;$("gBranch").value=c.branch||"main";$("gToken").value=c.token||""}
+function loadEditor(i){const it=items[i];editId=i;$("eDir").value=it.dirs.join("/");$("eTitle").value=it.title;$("eBody").value=it.body;$("eNote").value=it.note||"";setStat("")}
+$("new").onclick=()=>{editId=-1;$("eDir").value=curPath.join("/");$("eTitle").value="";$("eBody").value="";$("eNote").value="";setStat("");$("eTitle").focus()};
+$("save").onclick=()=>{const body=$("eBody").value.trim().replace(/\s*\n\s*/g," ");if(!body){alert("本文を入力してください");return}
+ const o={title:$("eTitle").value.trim().replace(/[\/／]/g,"-")||"無題",dirs:$("eDir").value.split(/[\/／]/).map(x=>x.trim()).filter(Boolean),body,note:$("eNote").value.trim()};
+ if(editId>=0)items[editId]=o;else{items.push(o);editId=items.length-1}
+ curPath=o.dirs.slice();fillSel();persist()};
+$("del").onclick=()=>{if(editId<0){alert("削除する文章を、一覧の「編集」から選んでください");return}
+ if(!confirm("この文章を削除しますか？"))return;items.splice(editId,1);editId=-1;fillSel();persist()};
+$("exp").onclick=()=>{const t=$("dData");t.value=serialize();t.select();let ok=false;try{navigator.clipboard.writeText(t.value);ok=true}catch(e){}setStat(ok?"書き出してコピーしました":"書き出しました。全選択してコピーしてください")};
+$("imp").onclick=()=>{const n=parseTxt($("dData").value);if(!n.length){setStat("読み込めませんでした。passages.txt と同じ形式で貼り付けてください");return}
+ if(!confirm("現在の全文章を、貼り付けた内容（"+n.length+"件）で置き換えますか？"))return;items=n;editId=-1;curPath=[];fillSel();persist()};
+$("reset").onclick=async()=>{if(!confirm("この端末に保存した文章を消して、サイトの文章ファイルを読み込み直しますか？"))return;try{localStorage.removeItem("memo_txt")}catch(e){}await init();setStat("読み込み直しました")};
+$("gSave").onclick=async()=>{const c={owner:$("gOwner").value.trim(),repo:$("gRepo").value.trim(),path:$("gPath").value.trim()||SOURCE,branch:$("gBranch").value.trim()||"main",token:$("gToken").value.trim()};
+ if(!c.owner||!c.repo||!c.token){alert("ユーザー名・リポジトリ名・トークンを入力してください");return}
+ try{localStorage.setItem("memo_gh",JSON.stringify(c))}catch(e){}await init()};
+$("gOff").onclick=async()=>{try{localStorage.removeItem("memo_gh")}catch(e){}ghSha=null;fillCfg();await init();setStat("GitHub同期を解除しました")};
+fillCfg();init();
 </script>
 </body>
 </html>
