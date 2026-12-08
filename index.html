@@ -1,0 +1,152 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>文章暗記ゲーム</title>
+<style>
+:root{--bg:#f3f1ec;--panel:#fffdf8;--ink:#1f2a37;--sub:#6b7280;--line:#d9d4c7;--ok:#1f7a4d;--ng:#c0392b;--acc:#2b4c7e;--accfg:#fff;
+box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]){--bg:#16191f;--panel:#1f242c;--ink:#e8e6e1;--sub:#98a1ae;--line:#323a46;--ok:#5cc690;--ng:#ff7b6b;--acc:#8fb4ee;--accfg:#10151c}}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.7 "Hiragino Mincho ProN","Yu Mincho",Georgia,serif}
+main{max-width:720px;margin:0 auto;padding:16px}
+h1{font-size:1.3rem;margin:8px 0 12px}
+.panel{background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:14px;margin-bottom:14px}
+select,input,textarea,button{font:inherit;color:var(--ink)}
+select,input[type=text],textarea{width:100%;background:var(--bg);border:1px solid var(--line);border-radius:8px;padding:10px}
+textarea{min-height:90px;resize:vertical}
+button{background:var(--acc);color:var(--accfg);border:0;border-radius:8px;padding:10px 16px;cursor:pointer}
+button.sub{background:transparent;color:var(--ink);border:1px solid var(--line)}
+button:focus-visible,input:focus-visible,select:focus-visible,textarea:focus-visible{outline:3px solid var(--acc);outline-offset:2px}
+.row{display:flex;gap:8px;flex-wrap:wrap;align-items:center}
+.row>*{flex:0 0 auto}.row select{flex:1 1 160px}
+#text{font-size:1.25rem;line-height:2.1;min-height:80px;max-height:38vh;overflow-y:auto;position:relative}
+.w{display:inline-block;margin-right:.35em}
+.done{color:var(--ok)}
+.cur{border-bottom:2px solid var(--acc)}
+.hid{color:var(--line);letter-spacing:-.1em}
+#msg{min-height:2.4em;font-weight:bold}
+#msg.ng{color:var(--ng)}#msg.ok{color:var(--ok)}
+#note{color:var(--sub);font-size:.95rem;border-left:3px solid var(--acc);padding-left:10px;margin:8px 0;white-space:pre-wrap}
+.given{color:var(--sub)}
+[hidden]{display:none!important}
+.bar{height:6px;background:var(--line);border-radius:3px;overflow:hidden}
+.bar i{display:block;height:100%;background:var(--acc);width:0}
+label{display:block;font-size:.9rem;color:var(--sub);margin:10px 0 4px}
+.small{font-size:.85rem;color:var(--sub)}
+details summary{cursor:pointer;font-weight:bold}
+</style>
+</head>
+<body>
+<main>
+<h1>文章暗記ゲーム</h1>
+
+<section id="menuView"><div class="panel"><b>フォルダまたは文章を選んでください</b><div id="crumb" class="small" style="margin-top:6px"></div><div id="list"></div></div></section>
+<section id="gameView" hidden>
+<div class="panel">
+  <div class="row">
+    <button class="sub" id="back">← 文章を選び直す</button>
+    <button id="restart">最初から</button>
+  </div>
+  <div id="gtitle" style="margin-top:8px;font-weight:bold"></div>
+  <div class="row" style="margin-top:8px">
+    <select id="mode" aria-label="出題モード"><option value="all">全文をタイプ</option><option value="range">一部分（範囲指定）</option><option value="rand">一部分（ランダム）</option><option value="quote">「」で括った部分だけ</option><option value="bracket">[ ]で括った部分だけ</option></select>
+    <span id="rangeBox" class="row" hidden><select id="r1" aria-label="開始"></select><span>〜</span><select id="r2" aria-label="終了"></select></span>
+    <select id="rp" aria-label="割合" hidden><option value="25">25%</option><option value="50" selected>50%</option><option value="75">75%</option></select>
+  </div>
+  <div class="row" style="margin-top:8px">
+    <label style="margin:0;display:flex;gap:6px;align-items:center"><input type="checkbox" id="showHidden" checked> 未入力の単語を伏せ字で表示</label>
+    <label style="margin:0;display:flex;gap:6px;align-items:center"><input type="checkbox" id="showNote" checked> 注釈を表示</label>
+  </div>
+</div>
+
+<div class="panel">
+  <div class="bar"><i id="bar"></i></div>
+  <div id="note"></div>
+  <div id="text" aria-live="polite"></div>
+  <form id="f" class="row" autocomplete="off" style="margin-top:8px">
+    <input type="text" id="in" aria-label="単語を入力" placeholder="次の単語を入力して Enter" autocapitalize="off" autocorrect="off" spellcheck="false" style="flex:1 1 200px">
+    <button type="submit">答える</button>
+  </form>
+  <div id="msg"></div>
+  <div class="small" id="stat"></div>
+</div>
+
+</section>
+
+</main>
+
+<script>
+let items,cur=0,words=[],idx=0,wrong=0,right=0,editId=-1;
+const $=id=>document.getElementById(id);
+const norm=s=>s.toLowerCase().normalize("NFKC").replace(/[.,!?;:"'“”‘’、。！？「」]/g,"").replace(/[_＿\s]+/g," ").trim();
+function parse(body){let inQ=false,inB=false;return parse0(body).map(x=>{const o=/[「｢]/.test(x.w),c=/[」｣]/.test(x.w);const q=inQ||o;if(o)inQ=true;if(c)inQ=false;const o2=/[\[［]/.test(x.w),c2=/[\]］]/.test(x.w);const b=inB||o2;if(o2)inB=true;if(c2)inB=false;return{w:x.w.replace(/[「」｢｣\[\]［］]/g,"").replace(/[_＿]/g," ").trim(),n:x.n,q,b}})}
+function parse0(body){return body.split(/\s+/).filter(Boolean).map(t=>{const m=t.match(/^([^{]*)\{([^}]*)\}?$/);if(m&&t.includes("{"))return{w:m[1],n:m[2]};
+ const m2=t.match(/^(.*?)\{(.*)\}(.*)$/);if(m2)return{w:m2[1]+m2[3],n:m2[2]};return{w:t,n:""}})}
+let curPath=[];
+const sameP=(a,b)=>b.every((x,i)=>a[i]===x);
+function fillSel(){const l=$("list");l.innerHTML="";
+ $("crumb").textContent=curPath.length?"📁 "+curPath.join(" / "):"";
+ const add=(label,cls,fn)=>{const r=document.createElement("div");r.className="row";r.style.marginTop="8px";const b=document.createElement("button");if(cls)b.className=cls;b.textContent=label;b.style.flex="1 1 200px";b.style.textAlign="left";b.onclick=fn;r.appendChild(b);l.appendChild(r)};
+ if(curPath.length)add("← 上のフォルダへ","sub",()=>{curPath=curPath.slice(0,-1);fillSel()});
+ const seen=new Set();
+ items.forEach(it=>{if(it.dirs.length>curPath.length&&sameP(it.dirs,curPath)){const d=it.dirs[curPath.length];if(!seen.has(d)){seen.add(d);add("📁 "+d,"sub",()=>{curPath=curPath.concat(d);fillSel()})}}});
+ items.forEach((it,i)=>{if(it.dirs.length===curPath.length&&sameP(it.dirs,curPath))add("📝 "+(it.title||"無題"),"",()=>{cur=i;showGame()})})}
+function showGame(){$("menuView").hidden=true;$("gameView").hidden=false;$("gtitle").textContent=items[cur].dirs.concat(items[cur].title||"無題").join(" / ");words=parse(items[cur].body);fillRange();updMode();start()}
+function showMenu(){$("gameView").hidden=true;$("menuView").hidden=false}
+let tg=[],pos=[],qMiss=false;
+function fillRange(){[$("r1"),$("r2")].forEach(s=>{s.innerHTML="";words.forEach((x,i)=>{const o=document.createElement("option");o.value=i;o.textContent=(i+1)+". "+x.w;s.appendChild(o)})});$("r1").value=0;$("r2").value=words.length-1}
+function updMode(){const m=$("mode").value;$("rangeBox").hidden=m!=="range";$("rp").hidden=m!=="rand"}
+function buildTargets(){qMiss=false;const n=words.length,m=$("mode").value;let t=[];
+ if(m==="range"){let a=+$("r1").value,b=+$("r2").value;if(a>b)[a,b]=[b,a];for(let i=a;i<=b;i++)t.push(i)}
+ else if(m==="rand"){const k=Math.max(1,Math.round(n*(+$("rp").value)/100));const all=[...Array(n).keys()];for(let i=n-1;i>0;i--){const j=Math.floor(Math.random()*(i+1));[all[i],all[j]]=[all[j],all[i]]}t=all.slice(0,k).sort((x,y)=>x-y)}
+ else if(m==="quote"||m==="bracket"){const f=m==="quote"?"q":"b";t=words.map((x,i)=>x[f]?i:-1).filter(i=>i>=0);if(!t.length){qMiss=true;t=[...Array(n).keys()]}}
+ else t=[...Array(n).keys()];
+ tg=t;pos=Array(n).fill(-1);t.forEach((w,k)=>pos[w]=k)}
+function start(){const it=items[cur];words=parse(it.body);buildTargets();idx=0;wrong=0;right=0;$("msg").className="";$("msg").textContent=qMiss?"括りがないため、全文を出題します":"";render();$("in").value="";$("in").focus()}
+function render(){
+ const t=$("text");t.innerHTML="";
+ words.forEach((x,i)=>{const s=document.createElement("span");s.className="w";
+  const k=pos[i];
+  if(k<0){s.classList.add("given");s.textContent=x.w}
+  else if(k<idx){s.classList.add("done");s.textContent=x.w}
+  else if(k===idx){s.classList.add("cur");s.textContent="＿".repeat(Math.min(Math.max(x.w.length,1),8))}
+  else if($("showHidden").checked){s.classList.add("hid");s.textContent="＿".repeat(Math.min(Math.max(x.w.length,1),8))}
+  else return;
+  t.appendChild(s)});
+ const c=t.querySelector(".cur");if(c)t.scrollTop=Math.max(0,c.offsetTop-60);
+ const it=items[cur];let n="";
+ if($("showNote").checked){
+  if(it.note)n+=it.note;
+  if(idx<tg.length&&words[tg[idx]].n)n+=(n?"\n":"")+"この単語: "+words[tg[idx]].n}
+ $("note").textContent=n;$("note").style.display=n?"block":"none";
+ $("bar").style.width=(tg.length?idx/tg.length*100:0)+"%";
+ $("stat").textContent=`${idx} / ${tg.length} 語　正解 ${right}　間違い ${wrong}`}
+$("f").addEventListener("submit",e=>{
+ e.preventDefault();if(idx>=tg.length)return;
+ const v=$("in").value;if(!v.trim())return;
+ const m=$("msg");
+ if(norm(v)===norm(words[tg[idx]].w)){right++;idx++;$("in").value="";
+  if(idx>=tg.length){m.className="ok";m.textContent=`クリア！ 間違い ${wrong} 回`}
+  else{m.className="ok";m.textContent="Correct!"}}
+ else{wrong++;m.className="ng";m.textContent="Wrong";$("in").select()}
+ render()});
+$("back").onclick=showMenu;
+$("mode").onchange=()=>{updMode();start()};
+["r1","r2","rp"].forEach(id=>$(id).onchange=start);
+$("restart").onclick=start;
+$("showHidden").onchange=render;$("showNote").onchange=render;
+const SOURCE="passages.txt"; // 文章ファイルの場所（別ページ・別サイトのURLも可）
+function parseTxt(t){const out=[];let c=null;
+ t.replace(/\r/g,"").split("\n").forEach(l=>{
+  if(/^#\s/.test(l)){c={title:l.replace(/^#\s*/,"").trim(),body:[],note:[]};out.push(c);return}
+  const s=l.trim();if(!c||!s)return;
+  if(s.startsWith("※"))c.note.push(s.replace(/^※\s*/,""));else c.body.push(s)});
+ return out.map(x=>{const p=x.title.split(/\s*[\/／]\s*/).filter(Boolean);return{title:p.pop()||"無題",dirs:p,body:x.body.join(" "),note:x.note.join("\n")}}).filter(x=>x.body)}
+items=[];
+fetch(SOURCE,{cache:"no-store"}).then(r=>{if(!r.ok)throw 0;return r.text()}).then(t=>{items=parseTxt(t);if(!items.length)throw 0;fillSel();showMenu()})
+ .catch(()=>{$("list").textContent="文章ファイル（"+SOURCE+"）を読み込めませんでした。"});
+</script>
+</body>
+</html>
