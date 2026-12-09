@@ -119,12 +119,12 @@ let curPath=[];
 const sameP=(a,b)=>b.every((x,i)=>a[i]===x);
 function fillSel(){const l=$("list");l.innerHTML="";
  while(curPath.length&&!items.some(it=>it.dirs.length>=curPath.length&&sameP(it.dirs,curPath)))curPath=curPath.slice(0,-1);
- $("crumb").textContent=curPath.length?"📁 "+curPath.join(" / "):"";
+ $("crumb").textContent=curPath.length?" "+curPath.join(" / "):"";
  const add=(label,cls,fn)=>{const r=document.createElement("div");r.className="row";r.style.marginTop="8px";const b=document.createElement("button");if(cls)b.className=cls;b.textContent=label;b.style.flex="1 1 200px";b.style.textAlign="left";b.onclick=fn;r.appendChild(b);l.appendChild(r);return r};
  if(curPath.length)add("← 上のフォルダへ","sub",()=>{curPath=curPath.slice(0,-1);fillSel()});
  const seen=new Set();
  items.forEach(it=>{if(it.dirs.length>curPath.length&&sameP(it.dirs,curPath)){const d=it.dirs[curPath.length];if(!seen.has(d)){seen.add(d);add("📁 "+d,"sub",()=>{curPath=curPath.concat(d);fillSel()})}}});
- items.forEach((it,i)=>{if(it.dirs.length===curPath.length&&sameP(it.dirs,curPath)){const r=add("📝 "+(it.title||"無題"),"",()=>{cur=i;showGame()});const e=document.createElement("button");e.className="sub";e.textContent="編集";e.onclick=()=>{loadEditor(i);const d=$("editor");d.open=true;d.scrollIntoView()};r.appendChild(e)}})}
+ items.forEach((it,i)=>{if(it.dirs.length===curPath.length&&sameP(it.dirs,curPath)){const r=add(" "+(it.title||"無題"),"",()=>{cur=i;showGame()});const e=document.createElement("button");e.className="sub";e.textContent="編集";e.onclick=()=>{loadEditor(i);const d=$("editor");d.open=true;d.scrollIntoView()};r.appendChild(e)}})}
 function showGame(){$("menuView").hidden=true;$("editor").hidden=true;$("gameView").hidden=false;$("gtitle").textContent=items[cur].dirs.concat(items[cur].title||"無題").join(" / ");words=parse(items[cur].body);fillRange();updMode();start()}
 function showMenu(){$("gameView").hidden=true;$("menuView").hidden=false;$("editor").hidden=false}
 let tg=[],pos=[],qMiss=false;
